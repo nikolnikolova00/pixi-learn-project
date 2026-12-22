@@ -37,6 +37,7 @@ import {
   RAIN_COUNT,
   RAIN_ROT,
   RAIN_THICKNESS,
+  VIDEO_RAIN_TINT,
 } from '../shared/config';
 import { createCheckeredCanvas, createRainStreakCanvas } from '../shared/canvases';
 import { rainStreakCenter } from '../shared/race';
@@ -48,8 +49,11 @@ export class PixiRace {
 
   private readonly stats: StatsMeter;
   private video: HTMLVideoElement | null = null;
+  private rainVideo: HTMLVideoElement | null = null;
   private videoSource: VideoSource | null = null;
+  private rainVideoSource: VideoSource | null = null;
   private bg!: Sprite;
+  private rainBg!: Sprite;
   private boltsDirty = false;
   private planeSprites: Sprite[] = [];
   private rainSprites: Sprite[] = [];
@@ -62,8 +66,9 @@ export class PixiRace {
     this.stats = stats;
   }
 
-  async init(video: HTMLVideoElement): Promise<void> {
+  async init(video: HTMLVideoElement, rainVideo: HTMLVideoElement): Promise<void> {
     this.video = video;
+    this.rainVideo = rainVideo;
 
     await this.app.init({
       width: CANVAS_W,
@@ -91,6 +96,23 @@ export class PixiRace {
     this.bg = new Sprite(new Texture({ source: videoSource }));
     this.bg.width = CANVAS_W;
     this.bg.height = CANVAS_H;
+
+    const rainVideoSource = new VideoSource({
+      resource: rainVideo,
+      autoPlay: true,
+      loop: true,
+      muted: true,
+      playsinline: true,
+      preload: true,
+      autoLoad: true,
+      updateFPS: 30,
+    });
+    this.rainVideoSource = rainVideoSource;
+    this.rainBg = new Sprite(new Texture({ source: rainVideoSource }));
+    this.rainBg.width = CANVAS_W;
+    this.rainBg.height = CANVAS_H;
+    this.rainBg.blendMode = 'add';
+    this.rainBg.tint = VIDEO_RAIN_TINT;
 
     const dim = new Graphics();
     dim.rect(0, 0, CANVAS_W, CANVAS_H).fill({ color: DIM_COLOR, alpha: DIM_ALPHA });
@@ -153,6 +175,7 @@ export class PixiRace {
 
     this.app.stage.addChild(
       this.bg,
+      this.rainBg,
       dim,
       finish,
       planesLayer,
@@ -172,6 +195,7 @@ export class PixiRace {
 
   setActive(active: boolean): void {
     if (this.videoSource) this.videoSource.autoUpdate = active;
+    if (this.rainVideoSource) this.rainVideoSource.autoUpdate = active;
     if (active) {
       this.app.ticker.start();
     } else {
@@ -182,6 +206,8 @@ export class PixiRace {
   sync(sim: RaceSim, activePick: number): void {
     const video = this.video;
     this.bg.visible = !!video && video.readyState >= 2 && video.videoWidth > 0;
+    const rainVideo = this.rainVideo;
+    this.rainBg.visible = !!rainVideo && rainVideo.readyState >= 2 && rainVideo.videoWidth > 0;
 
     for (const plane of sim.planes) {
       const sprite = this.planeSprites[plane.index];

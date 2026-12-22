@@ -1,11 +1,52 @@
 @import '../compare/compare.css';
 
-.stage {
-  max-width: 1040px;
+.canvas-wrap {
+  width: min(100cqw, calc(100cqh * 960 / 540));
+  aspect-ratio: 960 / 540;
 }
 
-.canvas-wrap {
-  aspect-ratio: 960 / 540;
+.race-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1cqw;
+  padding: 1.5cqw 1.7cqw;
+  pointer-events: none;
+  font-family: Arial, sans-serif;
+}
+
+.hud-group {
+  display: flex;
+  gap: 0.8cqw;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: 46%;
+}
+
+.hud-item {
+  display: inline-flex;
+  gap: 0.45cqw;
+  align-items: baseline;
+  padding: 0.45cqw 0.85cqw;
+  border-radius: 999px;
+  background: rgba(7, 19, 31, 0.74);
+  border: 1px solid rgba(143, 179, 207, 0.35);
+  color: #8fb3cf;
+  font-size: 1.4cqw;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.hud-item b {
+  color: #e8f1f8;
+  font-weight: 700;
+}
+
+.hud-coef b {
+  color: #ffcc00;
 }
 
 .race-banner {
@@ -63,8 +104,8 @@
 }
 
 .score-row {
-  margin-top: 14px;
-  padding: 10px 18px;
+  margin-top: 8px;
+  padding: 8px 18px;
 }
 
 .score-row .control {

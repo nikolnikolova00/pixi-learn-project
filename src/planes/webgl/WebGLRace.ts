@@ -21,6 +21,7 @@ import {
   RAIN_COLOR,
   RAIN_ROT,
   RAIN_THICKNESS,
+  VIDEO_RAIN_TINT,
 } from '../shared/config';
 import { createCheckeredCanvas, createRainStreakCanvas } from '../shared/canvases';
 import { rainStreakCenter } from '../shared/race';
@@ -66,6 +67,7 @@ export class WebGLRace {
 
   private batch!: QuadBatch;
   private videoTex!: WebGLTexture;
+  private rainVideoTex!: WebGLTexture;
   private planeUvs: UvRect[] = [];
   private checkeredUv!: UvRect;
   private rainUv!: UvRect;
@@ -81,11 +83,22 @@ export class WebGLRace {
     this.gl = gl;
   }
 
+  resize(displayWidth: number): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const factor = Math.min(4, Math.max(1, (displayWidth * dpr) / CANVAS_W));
+    const width = Math.round(CANVAS_W * factor);
+    const height = Math.round(CANVAS_H * factor);
+    if (this.canvas.width === width && this.canvas.height === height) return;
+    this.canvas.width = width;
+    this.canvas.height = height;
+  }
+
   async init(): Promise<void> {
     const gl = this.gl;
 
     this.batch = new QuadBatch(gl, CANVAS_W, CANVAS_H);
     this.videoTex = createVideoTexture(gl);
+    this.rainVideoTex = createVideoTexture(gl);
 
     const images = await Promise.all(PLANES.map((plane) => loadImage(plane.asset)));
     const checkered = createCheckeredCanvas();
@@ -116,7 +129,17 @@ export class WebGLRace {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   }
 
-  render(sim: RaceSim, activePick: number, video: HTMLVideoElement): void {
+  private uploadVideo(texture: WebGLTexture, video: HTMLVideoElement): boolean {
+    if (video.readyState < 2 || video.videoWidth === 0) return false;
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+    return true;
+  }
+
+  render(sim: RaceSim, activePick: number, video: HTMLVideoElement, rainVideo: HTMLVideoElement): void {
     const gl = this.gl;
     this.drawCalls = 0;
 
@@ -128,15 +151,18 @@ export class WebGLRace {
 
     const batch = this.batch;
 
-    if (video.readyState >= 2 && video.videoWidth > 0) {
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.videoTex);
-      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
-
+    if (this.uploadVideo(this.videoTex, video)) {
       batch.begin();
       batch.quad(CANVAS_W / 2, CANVAS_H / 2, CANVAS_W, CANVAS_H, 0, FULL_UV, 0xffffff, 1);
       this.drawCalls += batch.flush(this.videoTex);
+    }
+
+    if (this.uploadVideo(this.rainVideoTex, rainVideo)) {
+      gl.blendFunc(gl.ONE, gl.ONE);
+      batch.begin();
+      batch.quad(CANVAS_W / 2, CANVAS_H / 2, CANVAS_W, CANVAS_H, 0, FULL_UV, VIDEO_RAIN_TINT, 1);
+      this.drawCalls += batch.flush(this.rainVideoTex);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     }
 
     batch.begin();

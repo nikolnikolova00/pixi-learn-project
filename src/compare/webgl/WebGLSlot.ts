@@ -67,6 +67,16 @@ export class WebGLSlot {
     this.gl = gl;
   }
 
+  resize(displayWidth: number): void {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const factor = Math.min(4, Math.max(1, (displayWidth * dpr) / CANVAS_W));
+    const width = Math.round(CANVAS_W * factor);
+    const height = Math.round(CANVAS_H * factor);
+    if (this.canvas.width === width && this.canvas.height === height) return;
+    this.canvas.width = width;
+    this.canvas.height = height;
+  }
+
   async init(initialGrid: string[][]): Promise<void> {
     const gl = this.gl;
 

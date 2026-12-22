@@ -1,6 +1,6 @@
 # Plane Race: Raw WebGL1 vs PixiJS v8
 
-Втори сравнителен проект в същото Vite приложение: **самолетно състезание** с видео фон на буря над морето, 5 самолета, 4 падат от мълнии и 1 стига финала.
+Втори сравнителен проект в същото Vite приложение: **самолетно състезание** с видео фон на буря и гъст дъжд, 5 самолета, 4 падат от мълнии и 1 стига финала.
 
 На голям екран, с превключвател **Raw WebGL1 / PixiJS v8** (по подразбиране raw):
 
@@ -39,7 +39,7 @@ pnpm preview
 | Файл | Роля |
 | --- | --- |
 | `planes.html` | Vite entry |
-| `src/planes/main.ts` | DOM, избор на самолет, AUTO логика, общ rAF цикъл, статистики, видео елемент |
+| `src/planes/main.ts` | DOM, HUD, избор на самолет, AUTO логика, общ rAF цикъл, статистики, видео елементи (облаци + дъжд), fullscreen |
 | `src/planes/planes.css` | layout (преизползва `compare.css`), pick бутони, DOM банер |
 | `src/planes/shared/config.ts` | всички константи: геометрия, тайминги, цветове, `PLANES` |
 | `src/planes/shared/race.ts` | `PlaneRaceEngine` (seeded план) + `RaceSim` (едно общо състояние за двете версии) |
@@ -62,34 +62,34 @@ pnpm preview
 ## Raw WebGL1 (`webgl/WebGLRace.ts`)
 
 - **Атлас + батчер (`src/compare/webgl/QuadBatch.ts`, споделен със слота):** 5-те самолета, шахматната линия, дъждовната капка и бяла клетка се опаковат веднъж в един 2D canvas → една WebGL текстура. Всяка фигура е quad в общ динамичен VBO (позиция, uv, rgba, clip rect) + споделен index buffer; ротацията се смята на CPU; `bufferSubData` + един `drawElements(TRIANGLES)`.
-- **Видео фон:** видеото не може в атлас (отделна текстура) → `texImage2D(..., video)` всеки кадър, когато `video.readyState >= 2`; 1280×720 е NPOT → `CLAMP_TO_EDGE` + `LINEAR` (WebGL1 изискване); рисува се като отделен flush. Докато видеото не е готово — `gl.clearColor(BG_FALLBACK)`.
-- Ред на рисуване: видео (flush 1) → в един бач: затъмняващ слой → шахматна финална линия → самолети (до 5) → дъжд (40 капки) → мълнии (2 сегмента на отсечка: glow + core) → светкавица → pick стрелки (flush 2).
-- **Draw calls на кадър: 2** (видео + бач) или 1, докато видеото не е готово — независимо от броя на самолетите, дъжда и мълниите (преди batching-а: 44–51, до ~67 при активна мълния).
+- **Видео фон (2 слоя):** `storm.mp4` (облаци) и `rain.mp4` (дъжд) не могат в атлас (отделни текстури) → `texImage2D(..., video)` всеки кадър, когато `video.readyState >= 2`; 1280×720 е NPOT → `CLAMP_TO_EDGE` + `LINEAR` (WebGL1 изискване). Облаците се рисуват нормално, а дъждът — с **additive blending** (`gl.blendFunc(gl.ONE, gl.ONE)`) и tint `VIDEO_RAIN_TINT` (`0x9a9a9a` ≈ 60%), за да „светят“ само капките върху облаците (черното във видеото не добавя нищо). Докато видеата не са готови — `gl.clearColor(BG_FALLBACK)`.
+- Ред на рисуване: облаци (flush 1) → дъжд, additive (flush 2) → в един бач: затъмняващ слой → шахматна финална линия → самолети (до 5) → дъжд (40 капки) → мълнии (2 сегмента на отсечка: glow + core) → светкавица → pick стрелки (flush 3).
+- **Draw calls на кадър: 3** (облаци + дъжд + бач) или 1–2, докато видеата не са готови — независимо от броя на самолетите, дъжда и мълниите (преди batching-а: 44–51, до ~67 при активна мълния).
 - Текст няма → банерът е HTML overlay `div.race-banner` (със `cqw` шрифт, за да следва мащаба на canvas-а).
 - Ръчно: DPR (`960×540 * dpr`), `enable(BLEND)` + `blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)`.
 
 ## PixiJS v8 (`pixi/PixiRace.ts`)
 
 - `await app.init({ width: 960, height: 540, background: BG_FALLBACK, antialias, resolution, autoDensity, preference: 'webgl' })`.
-- **Видео фон:** `new VideoSource({ resource: video, autoPlay, loop, muted, playsinline, preload, autoLoad })` → `new Texture({ source })` → `Sprite`. Същият `<video>` елемент се ползва и от WebGL версията; `bg.visible` се включва при `readyState >= 2`.
+- **Видео фон (2 слоя):** два `VideoSource` (`resource: video` / `rainVideo`, `autoPlay, loop, muted, playsinline, preload, autoLoad, updateFPS: 30`) → `new Texture({ source })` → `Sprite`. Дъждовният спрайт е с `blendMode = 'add'` и `tint = VIDEO_RAIN_TINT` (същият ефект като `blendFunc(ONE, ONE)` в raw версията). Същите `<video>` елементи се ползват и от WebGL версията; `bg.visible`/`rainBg.visible` се включват при `readyState >= 2`. Скритият рендерер спира ticker-а и `autoUpdate` на двата `VideoSource`.
 - Самолети: `Assets.load<Texture>(url)` за 5-те SVG-та → `Sprite` с `anchor 0.5`.
 - Шахмат и дъжд: `CanvasSource` от 2D canvas → `Texture`; 40 pooled `Sprite`-а за дъжда (`tint`, `alpha`, `rotation`).
 - Мълнии, светкавица и pick стрелки: един `Graphics` за всяко, `clear()` + `moveTo/lineTo/stroke()` / `rect().fill()` при всеки `sync` (не се създават нови обекти).
 - Банер: `Text` (Arial bold 30, жълто, черен stroke) вътре в canvas-а.
 - Draw calls се броят чрез обвиване на `gl.drawArrays/drawElements/...Instanced` на `app.renderer.gl`; времето за рендер — ticker priority: `UPDATE_PRIORITY.LOW + 1` (преди вградения `app.render` на `LOW`) и `UPDATE_PRIORITY.UTILITY` (след него). (По-голям priority = по-рано; затова reset е `LOW + 1`, а report е `UTILITY`.)
-- **Резултат: 1 draw call на кадър** — Pixi v8 бачва спрайтове с различни текстури заедно (multi-texture batching, до 16 текстури на draw call); цялата сцена (видео, 5 самолета, шахмат, 40 капки дъжд, Graphics, Text) се събира в един бач.
+- **Резултат: 3 draw calls на кадър** — `blendMode = 'add'` на дъждовния спрайт разделя бача: облаци (1) + дъжд, additive (1) + всичко останало (5 самолета, шахмат, 40 капки дъжд, Graphics, Text) в един multi-texture бач (1). С едно видео беше 1 draw call.
 
 ## Размер на кода (реални редове)
 
 | Част | Редове |
 | --- | ---: |
-| `planes/webgl/WebGLRace.ts` | 210 |
+| `planes/webgl/WebGLRace.ts` | 236 |
 | `compare/webgl/QuadBatch.ts` (атлас + батчер, споделен със слота) | 317 |
 | `compare/webgl/glUtils.ts` (споделен със слота) | 105 |
-| **Raw WebGL1 общо** | **632** |
-| `planes/pixi/PixiRace.ts` (от тях ~45 реда инструментация) | 259 |
-| `planes/shared/` (config, race, canvases) | 415 |
-| `planes/main.ts` | 239 |
+| **Raw WebGL1 общо** | **658** |
+| `planes/pixi/PixiRace.ts` (от тях ~45 реда инструментация) | 301 |
+| `planes/shared/` (config, race, canvases) | 417 |
+| `planes/main.ts` | 348 |
 | `planes/planes.css` | 72 |
 | `planes.html` | 13 |
 
@@ -97,8 +97,8 @@ pnpm preview
 
 | | Raw код | Pixi runtime |
 | --- | ---: | ---: |
-| JS (raw) | ~47 kB (planes chunk 15.1 kB + QuadBatch/glUtils 31.9 kB) | ~580 kB в отделни chunks |
-| JS (gzip) | ~17 kB (5.9 + 11.3) | ~165 kB |
+| JS (raw) | ~51 kB (planes chunk 18.9 kB + QuadBatch/glUtils 31.9 kB) | ~580 kB в отделни chunks |
+| JS (gzip) | ~18 kB (7.0 + 11.3) | ~165 kB |
 
 ## Измерени статистики (headless Edge, SwiftShader)
 
@@ -106,31 +106,32 @@ pnpm preview
 
 | Състояние | Raw WebGL1 draw calls | PixiJS draw calls |
 | --- | ---: | ---: |
-| Idle (преди рунд) | 2 | 1 |
-| По време на рунд | 2 | 1 |
-| Мълния активна (240 ms) | 2 | 1 |
+| Idle (преди рунд) | 3 | 3 |
+| По време на рунд | 3 | 3 |
+| Мълния активна (240 ms) | 3 | 3 |
 
-- **Raw WebGL1:** 1 видео + 1 бач = 2 draw calls (мълниите и дъждът влизат в бача); 1, докато видеото не е готово. Преди batching-а беше 44–51, до ~67 при активна мълния. ~0.4–0.8 ms CPU на кадър за render, с пикове при качване на видео кадър.
-- **PixiJS:** 1 draw call — бачва и видео текстурата в общия multi-texture draw (до 16 текстури). WebGL1 не може да сложи видео + атлас в един draw (един sampler на draw). ~0.5–0.9 ms CPU на кадър.
+- **Raw WebGL1:** облаци + дъжд (additive) + 1 бач = 3 draw calls (мълниите и дъждът влизат в бача); 1–2, докато видеата не са готови. Преди batching-а беше 44–51, до ~67 при активна мълния. ~1.6 ms CPU на кадър в SwiftShader (с едно видео беше ~0.4–0.8 ms).
+- **PixiJS:** 3 draw calls — облаци (1) + дъжд с `blendMode = 'add'` (1) + всичко останало в един multi-texture бач (1). С едно видео беше 1 draw call, защото видеото влизаше в общия бач. Под SwiftShader CPU времето варира силно (софтуерно смесване на две 1280×720 видео текстури), на реален GPU не е показателно.
 - Двете версии показват идентична картина (видео, дъжд, самолети, финална линия, мълнии, банер) — проверено със скрийншоти в idle, по време на рунд и след финал.
 
 ## Видео
 
-- `public/assets/storm.mp4` — Mixkit stock video **#4059** (автор **dubassy**), 1280×720, 6.76 MB, свалено от `https://assets.mixkit.co/videos/4059/4059-720.mp4`.
-- Лиценз: **Mixkit Free License** (безплатно за търговска и лична употреба, без attribution; не се препродава като самостоятелен клип).
+- `public/assets/storm.mp4` — Mixkit stock video **#20749** „Dark storm clouds and rain“, 1280×720, 0:26, 9.94 MB, свалено от `https://assets.mixkit.co/videos/20749/20749-720.mp4` — тъмни буряви облаци (основен фон).
+- `public/assets/rain.mp4` — Mixkit stock video **#28087** „Heavy rain on a dark screen“ (автор **Grey_Coast_Media**), 1280×720, 0:12, 25 fps, 4.81 MB, свалено от `https://assets.mixkit.co/videos/28087/28087-720.mp4` — гъст дъжд на тъмен фон; наслагва се върху облаците с additive blending (60% яркост), за да има едновременно буря и падащ дъжд.
+- Лиценз: **Mixkit Restricted License** и за двете (безплатно за лична употреба; за търговска употреба е нужен лиценз от Envato).
 - 1080p вариантът е ~73 MB — не се ползва, за да остане проектът лек.
 - Самолетите (`public/assets/planes/plane-1.svg` … `plane-5.svg`) са собствени SVG-та (128×128, носът сочи надясно).
 
 ## Изводи
 
-- С атлас + `QuadBatch` raw WebGL1 слиза от ~50 на **2 draw calls** на кадър (видео + всичко останало в един бач); PixiJS v8 остава с **1**, защото бачва и видео текстурата в общия multi-texture draw — WebGL1 не може (един sampler на draw).
+- С атлас + `QuadBatch` raw WebGL1 слиза от ~50 на **3 draw calls** на кадър (облаци + дъжд + всичко останало в един бач); PixiJS v8 също е с **3** (additive дъждовният слой разделя бача), а с едно видео беше 1, защото бачва и видео текстурата в общия multi-texture draw — WebGL1 не може (един sampler на draw).
 - Pixi кодът е по-кратък за това, което прави: видео текстура, SVG спрайтове, текст в canvas-а, ротации, tint/alpha, ticker — без ръчни шейдъри, VBO-та и проекции.
 - Raw версията остава полезна за разбиране на GPU основите: ротация в vertex шейдър, NPOT ограничения, ръчен blending, draw call на обект и защо batching-ът има значение.
 - И в двата варианта логиката е обща (`RaceSim`) — това е основният урок: отдели симулацията от рендеринга и можеш да смениш renderer-а, без да пипаш геймплея.
 
 ## Идеи за упражнения
 
-- Слей видео текстурата и атласа в един draw с WebGL2 (`sampler2D[2]` / texture array) и сравни с 2-те draw calls на WebGL1.
+- Слей видео текстурата и атласа в един draw с WebGL2 (`sampler2D[2]` / texture array) и сравни с 3-те draw calls на WebGL1.
 - Направи мълниите и дъжда в Pixi с `ParticleContainer` и виж дали CPU времето пада.
 - Добави звук при мълния/финал и втора мълния, удряща победителя след финала.
 - Направи `updateFPS` на `VideoSource` (напр. 30) и сравни CPU времето с WebGL версията, която качва видео всеки кадър.

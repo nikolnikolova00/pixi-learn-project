@@ -796,7 +796,7 @@ COMPARISON.md                   # подробно сравнение, LOC, bund
 
 # Сравнение: Plane Race (`/planes.html`)
 
-Втора сравнителна страница: самолетно състезание с видео фон на буря над морето, 5 самолета, 4 падат от мълнии и 1 стига финала. На голям екран с превключвател **Raw WebGL1 / PixiJS v8** (по подразбиране raw), с обща симулация (`RaceSim`) и live статистики за активната технология.
+Втора сравнителна страница: самолетно състезание с видео фон на буря и гъст дъжд, 5 самолета, 4 падат от мълнии и 1 стига финала. На голям екран с превключвател **Raw WebGL1 / PixiJS v8** (по подразбиране raw), с обща симулация (`RaceSim`) и live статистики за активната технология.
 
 ```powershell
 pnpm dev
@@ -804,7 +804,7 @@ pnpm dev
 ```
 
 - Избираш самолет с бутоните 1–5, **START RACE** пуска рунд, **AUTO: ON/OFF** пуска следващите автоматично.
-- `public/assets/storm.mp4` — видео фон (Mixkit #4059, dubassy, 720p, Mixkit Free License); `public/assets/planes/plane-*.svg` — самолетите.
+- `public/assets/storm.mp4` (Mixkit #20749, буряви облаци) и `public/assets/rain.mp4` (Mixkit #28087, Grey_Coast_Media, дъжд — наслагва се с additive blending) — видео фон; 720p, Mixkit Restricted License — лична употреба. `public/assets/planes/plane-*.svg` — самолетите.
 
 Структура:
 

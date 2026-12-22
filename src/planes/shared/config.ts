@@ -39,6 +39,8 @@ export const RAIN_COLOR = 0xa8d4ff;
 export const RAIN_ALPHA = 0.45;
 
 export const VIDEO_URL = '/assets/storm.mp4';
+export const VIDEO_RAIN_URL = '/assets/rain.mp4';
+export const VIDEO_RAIN_TINT = 0x9a9a9a;
 export const BG_FALLBACK = 0x0a1626;
 export const DIM_COLOR = 0x020912;
 export const DIM_ALPHA = 0.38;

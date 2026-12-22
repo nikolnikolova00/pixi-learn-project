@@ -8,6 +8,7 @@ import { PixiSlot } from './pixi/PixiSlot';
 
 const root = document.querySelector<HTMLDivElement>('#compare');
 if (!root) throw new Error('#compare element not found');
+root.classList.add('compare-root');
 
 root.innerHTML = `
   <nav class="game-switch">
@@ -24,10 +25,13 @@ root.innerHTML = `
     <div class="tech-switch">
       <button class="tech-btn active" data-tech="webgl" type="button">Raw WebGL1</button>
       <button class="tech-btn" data-tech="pixi" type="button">PixiJS v8</button>
+      <button class="fullscreen-btn" id="fullscreen-btn" type="button">⛶ Fullscreen</button>
     </div>
-    <div class="canvas-wrap">
-      <div class="renderer-view active" id="webgl-view"></div>
-      <div class="renderer-view" id="pixi-view"></div>
+    <div class="canvas-area">
+      <div class="canvas-wrap">
+        <div class="renderer-view active" id="webgl-view"></div>
+        <div class="renderer-view" id="pixi-view"></div>
+      </div>
     </div>
     <div class="stats" id="stats">
       <span>Renderer <b data-k="tech">Raw WebGL1</b></span>
@@ -60,6 +64,8 @@ const betEl = document.querySelector<HTMLElement>('#bet')!;
 const winEl = document.querySelector<HTMLElement>('#win')!;
 const spinBtn = document.querySelector<HTMLButtonElement>('#spin-btn')!;
 const autoBtn = document.querySelector<HTMLButtonElement>('#auto-btn')!;
+const fullscreenBtn = document.querySelector<HTMLButtonElement>('#fullscreen-btn')!;
+const canvasWrap = document.querySelector<HTMLDivElement>('.canvas-wrap')!;
 
 const engine = new SlotEngine(12345);
 const initialGrid = randomGrid(mulberry32(7));
@@ -105,6 +111,41 @@ async function boot(): Promise<void> {
     btn.addEventListener('click', () => setTech(btn.dataset.tech === 'pixi' ? 'pixi' : 'webgl'));
   });
   setTech(tech);
+
+  const syncFullscreen = () => {
+    const on =
+      !!document.fullscreenElement || document.documentElement.classList.contains('pseudo-fullscreen');
+    document.documentElement.classList.toggle('is-fullscreen', on);
+    fullscreenBtn.textContent = on ? '✕ Exit fullscreen' : '⛶ Fullscreen';
+  };
+  fullscreenBtn.addEventListener('click', () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
+    if (document.documentElement.classList.contains('pseudo-fullscreen')) {
+      document.documentElement.classList.remove('pseudo-fullscreen');
+      syncFullscreen();
+      return;
+    }
+    document.documentElement.requestFullscreen().catch(() => {
+      document.documentElement.classList.add('pseudo-fullscreen');
+      syncFullscreen();
+    });
+  });
+  document.addEventListener('fullscreenchange', syncFullscreen);
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape' && document.documentElement.classList.contains('pseudo-fullscreen')) {
+      document.documentElement.classList.remove('pseudo-fullscreen');
+      syncFullscreen();
+    }
+  });
+
+  const resizeObserver = new ResizeObserver((entries) => {
+    const width = entries[0]?.contentRect.width ?? 0;
+    if (width > 0) webglSlot.resize(width);
+  });
+  resizeObserver.observe(canvasWrap);
 
   updateHud();
 
