@@ -1,30 +1,40 @@
-import { Application, Graphics } from "pixi.js"
+import { Text } from "pixi.js"
 
 import './style.css';
+import { Game } from "./core/Game";
+import { Button } from "./core/Button";
 
 (async () => {
-  const app = new Application();
-  await app.init({
-    background: '#1099bb',
-    resizeTo: window,
+  const game = new Game();
+
+  await game.init();
+
+ const title = new Text({
+    text: 'MINI SLOT',
+    style: {
+      fontFamily: 'Arial',
+      fontSize: 64,
+      fontWeight: 'bold',
+      fill: 0xffcc00,
+      stroke: { color: 0x000000, width: 6 },
+    },
   });
 
-  document.body.appendChild(app.canvas);
+  title.anchor.set(0.5);
+  title.x = game.app.screen.width / 2;
+  title.y = 80;
 
-  // Graphics се използва за рисуване на форма. New API from v8
-  const box = new Graphics();
+  game.uiLayer.addChild(title);
 
-  box.rect(0, 0, 120, 120).fill(0xffcc00);
-  box.x = app.screen.width / 2;
-  box.y = app.screen.height / 2;
-  // Мести точката на въртене в центъра на квадрата.
-  box.pivot.set(60,60);
+  const button = new Button('SPIN');
 
-  // Добавя елемента към сцената
-  app.stage.addChild(box);
+  button.x = game.app.screen.width / 2;
+  button.y = game.app.screen.height - 100;
 
-  // render loop. time.deltaTime прави независима от FPS анимация.
-  app.ticker.add((time) => {
-    box.rotation += 0.02 * time.deltaTime;
+  game.uiLayer.addChild(button);
+
+  button.on('pressed', () => {
+  console.log('clicked');
   });
+
 })();
