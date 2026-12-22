@@ -1,0 +1,72 @@
+@import '../compare/compare.css';
+
+.canvas-wrap {
+  aspect-ratio: 960 / 540;
+}
+
+.race-banner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 12.6%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: Arial, sans-serif;
+  font-weight: bold;
+  font-size: 3.125cqw;
+  color: #ffcc00;
+  text-shadow:
+    0 0 0.3cqw #000,
+    0 0.22cqw 0 #000,
+    0 -0.22cqw 0 #000,
+    0.22cqw 0 0 #000,
+    -0.22cqw 0 0 #000;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.pick-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.pick-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 3px solid var(--c);
+  background: #07131f;
+  color: var(--c);
+  font: bold 16px Arial, sans-serif;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.08s ease, color 0.08s ease, transform 0.08s ease;
+}
+
+.pick-btn:hover {
+  transform: scale(1.08);
+}
+
+.pick-btn.active {
+  background: var(--c);
+  color: #07131f;
+  box-shadow: 0 0 0 2px #e8f1f8;
+}
+
+.score-row {
+  margin-top: 14px;
+  padding: 10px 18px;
+}
+
+.score-row .control {
+  min-width: 110px;
+}
+
+.score-row .control b {
+  font-size: 16px;
+}

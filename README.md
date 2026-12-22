@@ -765,3 +765,58 @@ button.on('pressed', () => {
 - **`get`/`set disabled`** — getter/setter синтаксис: `button.disabled = true` сменя `alpha`, `cursor` и флага; `pointertap` проверява `_disabled` и не излъчва събитие.
 - **Центриране** — фонът е нарисуван около (0,0) (`-width/2, -height/2`), затова `button.x/y` е центърът на бутона.
 - **`setLabel(text)`** — сменя текста (ще го ползваме за „SPIN“ / „STOP“).
+
+---
+
+# Сравнение: Raw WebGL1 vs PixiJS v8 (`/compare.html`)
+
+Отделна страница `compare.html` показва една и съща мини слот игра (5×3, 1 линия, 4 символа, autoplay) в два варианта един до друг — суров WebGL1 и PixiJS v8, с общ SPIN бутон и еднакъв резултат (споделен `SlotEngine` + seeded RNG). На екрана има live статистики (FPS, CPU ms, draw calls) за двете версии.
+
+```powershell
+pnpm dev
+# отвори http://localhost:5173/compare.html
+```
+
+Структура:
+
+```
+compare.html                    # Vite entry за сравнението
+src/compare/
+├── main.ts                     # DOM, общ SPIN, rAF цикъл, статистики
+├── compare.css
+├── shared/                     # config, rng, engine, stats (общи за двете версии)
+├── webgl/                      # glUtils.ts + WebGLSlot.ts (WebGL1, GLSL ES 1.00)
+└── pixi/PixiSlot.ts            # PixiJS v8 версията
+COMPARISON.md                   # подробно сравнение, LOC, bundle, измерени stats
+```
+
+Подробностите (архитектура, брой редове, draw calls, WebGL1 vs WebGL2, изводи) са в [`COMPARISON.md`](./COMPARISON.md).
+
+---
+
+# Сравнение: Plane Race (`/planes.html`)
+
+Втора сравнителна страница: самолетно състезание с видео фон на буря над морето, 5 самолета, 4 падат от мълнии и 1 стига финала. Отново суров WebGL1 отляво и PixiJS v8 отдясно, с обща симулация (`RaceSim`) и live статистики.
+
+```powershell
+pnpm dev
+# отвори http://localhost:5173/planes.html
+```
+
+- Избираш самолет с бутоните 1–5, **START RACE** пуска рунд, **AUTO: ON/OFF** пуска следващите автоматично.
+- `public/assets/storm.mp4` — видео фон (Mixkit #4059, dubassy, 720p, Mixkit Free License); `public/assets/planes/plane-*.svg` — самолетите.
+
+Структура:
+
+```
+planes.html                     # Vite entry за Plane Race
+src/planes/
+├── main.ts                     # DOM, избор на самолет, AUTO, rAF цикъл, статистики
+├── planes.css
+├── shared/                     # config.ts, race.ts (engine + sim), canvases.ts
+├── webgl/WebGLRace.ts          # WebGL1 рендерер (видео текстура, дъжд, мълнии)
+└── pixi/PixiRace.ts            # PixiJS v8 рендерер (VideoSource, Sprite, Graphics, Text)
+PLANES.md                       # подробности: архитектура, LOC, draw calls, видео лиценз
+```
+
+Подробностите са в [`PLANES.md`](./PLANES.md).
