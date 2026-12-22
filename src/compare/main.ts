@@ -10,31 +10,31 @@ const root = document.querySelector<HTMLDivElement>('#compare');
 if (!root) throw new Error('#compare element not found');
 
 root.innerHTML = `
+  <nav class="game-switch">
+    <a href="./compare.html" class="active">Mini Slot</a>
+    <a href="./planes.html">Plane Race</a>
+  </nav>
+
   <header class="compare-header">
     <h1>Mini Slot — Raw WebGL1 vs PixiJS v8</h1>
     <p class="subtitle">5×3 барабана · 1 печеливша линия (среден ред) · autoplay · един и същ резултат за двете версии</p>
   </header>
 
-  <section class="panels">
-    <article class="panel">
-      <h2 class="panel-title">Raw WebGL1 <span class="badge">getContext('webgl')</span></h2>
-      <div class="canvas-wrap" id="webgl-wrap"></div>
-      <div class="stats" id="webgl-stats">
-        <span>FPS <b data-k="fps">–</b></span>
-        <span>CPU <b data-k="ms">–</b></span>
-        <span>Draw calls <b data-k="calls">–</b></span>
-      </div>
-    </article>
-
-    <article class="panel">
-      <h2 class="panel-title">PixiJS v8 <span class="badge">WebGL2 renderer</span></h2>
-      <div class="canvas-wrap" id="pixi-wrap"></div>
-      <div class="stats" id="pixi-stats">
-        <span>FPS <b data-k="fps">–</b></span>
-        <span>CPU <b data-k="ms">–</b></span>
-        <span>Draw calls <b data-k="calls">–</b></span>
-      </div>
-    </article>
+  <section class="stage">
+    <div class="tech-switch">
+      <button class="tech-btn active" data-tech="webgl" type="button">Raw WebGL1</button>
+      <button class="tech-btn" data-tech="pixi" type="button">PixiJS v8</button>
+    </div>
+    <div class="canvas-wrap">
+      <div class="renderer-view active" id="webgl-view"></div>
+      <div class="renderer-view" id="pixi-view"></div>
+    </div>
+    <div class="stats" id="stats">
+      <span>Renderer <b data-k="tech">Raw WebGL1</b></span>
+      <span>FPS <b data-k="fps">–</b></span>
+      <span>CPU <b data-k="ms">–</b></span>
+      <span>Draw calls <b data-k="calls">–</b></span>
+    </div>
   </section>
 
   <section class="controls">
@@ -51,10 +51,10 @@ root.innerHTML = `
   </p>
 `;
 
-const webglWrap = document.querySelector<HTMLDivElement>('#webgl-wrap')!;
-const pixiWrap = document.querySelector<HTMLDivElement>('#pixi-wrap')!;
-const webglStatsEl = document.querySelector<HTMLDivElement>('#webgl-stats')!;
-const pixiStatsEl = document.querySelector<HTMLDivElement>('#pixi-stats')!;
+const webglView = document.querySelector<HTMLDivElement>('#webgl-view')!;
+const pixiView = document.querySelector<HTMLDivElement>('#pixi-view')!;
+const statsEl = document.querySelector<HTMLDivElement>('#stats')!;
+const techBtns = Array.from(document.querySelectorAll<HTMLButtonElement>('.tech-btn'));
 const balanceEl = document.querySelector<HTMLElement>('#balance')!;
 const betEl = document.querySelector<HTMLElement>('#bet')!;
 const winEl = document.querySelector<HTMLElement>('#win')!;
@@ -70,14 +70,26 @@ const pixiStats = new StatsMeter();
 const webglSlot = new WebGLSlot();
 const webglWin = document.createElement('div');
 webglWin.className = 'win-banner';
-webglWrap.append(webglSlot.canvas, webglWin);
+webglView.append(webglSlot.canvas, webglWin);
 
 const pixiSlot = new PixiSlot(pixiStats);
 
-function updateStatsDom(el: HTMLElement, stats: StatsMeter): void {
-  el.querySelector('[data-k="fps"]')!.textContent = `${Math.round(stats.fps)}`;
-  el.querySelector('[data-k="ms"]')!.textContent = `${stats.cpuMs.toFixed(2)} ms`;
-  el.querySelector('[data-k="calls"]')!.textContent = `${stats.drawCalls}`;
+let tech: 'webgl' | 'pixi' = 'webgl';
+
+function setTech(next: 'webgl' | 'pixi'): void {
+  tech = next;
+  webglView.classList.toggle('active', tech === 'webgl');
+  pixiView.classList.toggle('active', tech === 'pixi');
+  techBtns.forEach((btn) => btn.classList.toggle('active', btn.dataset.tech === tech));
+  updateStatsDom();
+}
+
+function updateStatsDom(): void {
+  const stats = tech === 'webgl' ? webglStats : pixiStats;
+  statsEl.querySelector('[data-k="tech"]')!.textContent = tech === 'webgl' ? 'Raw WebGL1' : 'PixiJS v8';
+  statsEl.querySelector('[data-k="fps"]')!.textContent = `${Math.round(stats.fps)}`;
+  statsEl.querySelector('[data-k="ms"]')!.textContent = `${stats.cpuMs.toFixed(2)} ms`;
+  statsEl.querySelector('[data-k="calls"]')!.textContent = `${stats.drawCalls}`;
 }
 
 function updateHud(): void {
@@ -87,7 +99,12 @@ function updateHud(): void {
 
 async function boot(): Promise<void> {
   await Promise.all([webglSlot.init(initialGrid), pixiSlot.init(initialGrid)]);
-  pixiWrap.appendChild(pixiSlot.app.canvas);
+  pixiView.appendChild(pixiSlot.app.canvas);
+
+  techBtns.forEach((btn) => {
+    btn.addEventListener('click', () => setTech(btn.dataset.tech === 'pixi' ? 'pixi' : 'webgl'));
+  });
+  setTech(tech);
 
   updateHud();
 
@@ -167,9 +184,11 @@ async function boot(): Promise<void> {
 
     webglSlot.update(dt);
 
-    const t0 = performance.now();
-    webglSlot.render();
-    webglStats.frame(dt, performance.now() - t0, webglSlot.drawCalls);
+    if (tech === 'webgl') {
+      const t0 = performance.now();
+      webglSlot.render();
+      webglStats.frame(dt, performance.now() - t0, webglSlot.drawCalls);
+    }
 
     requestAnimationFrame(frame);
   };
@@ -177,8 +196,7 @@ async function boot(): Promise<void> {
   requestAnimationFrame(frame);
 
   window.setInterval(() => {
-    updateStatsDom(webglStatsEl, webglStats);
-    updateStatsDom(pixiStatsEl, pixiStats);
+    updateStatsDom();
   }, 300);
 }
 

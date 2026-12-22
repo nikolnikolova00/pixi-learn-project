@@ -1,9 +1,11 @@
 # Сравнение: Raw WebGL1 vs PixiJS v8
 
-Една и съща мини слот игра, реализирана два пъти на един екран:
+Една и съща мини слот игра, реализирана два пъти, на голям екран с превключвател **Raw WebGL1 / PixiJS v8** (по подразбиране raw):
 
-- **ляво** — суров WebGL1 (`canvas.getContext('webgl')`, GLSL ES 1.00, ръчни шейдъри, текстури, scissor, blending, draw calls);
-- **дясно** — PixiJS v8 (`Application`, `Assets`, `Sprite`, `Container`, `Graphics`, `Text`, `Ticker`), който рендерира през **WebGL2** (зададено изрично с `preference: 'webgl'`).
+- **Raw WebGL1** — `canvas.getContext('webgl')`, GLSL ES 1.00, ръчни шейдъри, текстури, scissor, blending, draw calls;
+- **PixiJS v8** — `Application`, `Assets`, `Sprite`, `Container`, `Graphics`, `Text`, `Ticker`, рендерира през **WebGL2** (зададено изрично с `preference: 'webgl'`).
+
+Двете версии се рендерират едновременно (скритата е `display: none`); статистиките показват активно избраната технология.
 
 ## Как се пуска
 
@@ -38,15 +40,15 @@ pnpm preview
 
 ### Raw WebGL1 (`src/compare/webgl/`)
 
-- `glUtils.ts` — компилиране/линкване на шейдъри, зареждане на изображения, текстури, unit quad VBO.
-- `WebGLSlot.ts` — `getContext('webgl')`, един шейдър за всичко, ръчни uniforms (`u_rect`, `u_color`, `u_use_tex`), `drawArrays(TRIANGLE_STRIP)` на всеки quad.
-- Всеки кадър: `gl.viewport` → `gl.clear` → фон + рамка + линии (8 draw calls) → за всяка от 5-те колони `gl.scissor` + символите (15 в idle, 16–19 при въртене) → highlight (5 draw calls при печалба).
+- `glUtils.ts` — компилиране/линкване на шейдъри и зареждане на изображения.
+- `QuadBatch.ts` — атлас + батчер (споделен с Plane Race): всички текстури (4 символа + бяла клетка) се опаковат веднъж в един 2D canvas → една WebGL текстура; всеки quad е 4 върха в общ динамичен VBO (`Float32Array`): позиция, uv, rgba, clip rect + споделен index buffer → `bufferSubData` + един `drawElements(TRIANGLES)`.
+- `WebGLSlot.ts` — `getContext('webgl')`; фон, рамка, линии, символи и highlight се добавят към бача и се рисуват с **1 draw call** на кадър. Клипването на барабаните е clip rect във fragment шейдъра (`discard`) вместо `gl.scissor`, за да остане всичко в един бач.
 - **Текст и UI:** няма вградени текстове → „WIN +X“ е HTML overlay (`div.win-banner`) върху canvas-а; баланс/залог/печалба/бутон са DOM.
 - WebGL1 особености в кода:
-  - NPOT текстури (символите не са power-of-two) → `CLAMP_TO_EDGE` + `LINEAR`, без mipmaps;
+  - NPOT текстура (атласът не е power-of-two) → `CLAMP_TO_EDGE` + `LINEAR`, без mipmaps;
   - ръчно `gl.enable(BLEND)` + `blendFunc(SRC_ALPHA, ONE_MINUS_SRC_ALPHA)`;
   - ръчна проекция в vertex шейдъра (logical px → clip space, обърната Y ос);
-  - `gl.scissor` за клипване на всяка колона по време на въртене;
+  - clip rect във fragment шейдъра (`discard`) за клипване на всяка колона по време на въртене;
   - ръчен DPR (`canvas.width = 560 * dpr`).
 
 ### PixiJS v8 (`src/compare/pixi/PixiSlot.ts`)
@@ -61,23 +63,24 @@ pnpm preview
 
 | Част | Редове |
 | --- | ---: |
-| `webgl/WebGLSlot.ts` | 313 |
+| `webgl/QuadBatch.ts` (атлас + батчер, споделен с Plane Race) | 317 |
+| `webgl/WebGLSlot.ts` | 240 |
 | `webgl/glUtils.ts` | 105 |
-| **Raw WebGL1 общо** | **418** |
+| **Raw WebGL1 общо** | **662** |
 | `pixi/PixiSlot.ts` (от тях ~45 реда инструментация на draw calls/stats) | 300 |
 | `shared/` (config, engine, rng, stats) | 192 |
 | `main.ts` (DOM, контроли, rAF, stats) | 188 |
 | `compare.css` | 220 |
 | `compare.html` | 13 |
 
-> Обърни внимание: `WebGLSlot.ts` **не** включва това, което Pixi дава готово — зареждане на текстури, batching, маски, шейдъри, text rendering, ticker, scene graph. `glUtils.ts` е само минималният набор, за да тръгне един текстуриран quad.
+> Обърни внимание: за да настигне Pixi по draw calls, raw версията вече има собствен атлас + батчер (`QuadBatch.ts`, ~317 реда). Pixi дава същото готово — зареждане на текстури, batching, маски, шейдъри, text rendering, ticker, scene graph.
 
 ## Размер на bundle-а (`vite build`)
 
 | | Raw код | Pixi runtime |
 | --- | ---: | ---: |
-| JS (raw) | ~41 kB (compare chunk + glUtils: shared + WebGLSlot + PixiSlot + main) | ~580 kB в отделни chunks |
-| JS (gzip) | ~15 kB | ~165 kB |
+| JS (raw) | ~44 kB (compare chunk 11.8 kB + QuadBatch/glUtils 31.9 kB) | ~580 kB в отделни chunks |
+| JS (gzip) | ~16 kB (4.5 + 11.3) | ~165 kB |
 
 Raw WebGL версията няма никакви зависимости — целият ѝ код е в compare chunk-а. Pixi добавя своя runtime (renderer, batcher, graphics, text, assets, ticker и т.н.).
 
@@ -87,13 +90,13 @@ Raw WebGL версията няма никакви зависимости — ц
 
 | Състояние | Raw WebGL1 draw calls | PixiJS draw calls |
 | --- | ---: | ---: |
-| Idle (15 символа) | 22–23 | 5 |
-| По време на въртене | 23–27 | 5 |
-| Печалба (highlight) | 27 | 5 |
+| Idle (15 символа) | 1 | 5 |
+| По време на въртене | 1 | 5 |
+| Печалба (highlight) | 1 | 5 |
 
-- **Raw WebGL1:** 1 фон + 1 рамка + 6 линии + 15 символа = ~23; при въртене се виждат частично 1–4 допълнителни символа → 23–27; при печалба +5 quad-а за highlight (fill + 4 рамки) → 27. Всяко `drawArrays` е отделен draw call, защото няма batching.
+- **Raw WebGL1:** всичко (фон, рамка, 6 линии, 15–19 символа, 5 highlight quad-а) се събира в един динамичен VBO и се рисува с **един** `drawElements` от атлас текстура — без смени на текстура/state между фигурите. Преди batching-а беше 22–27 draw calls (1 на quad).
 - **PixiJS:** всички спрайтове, Graphics и Text се събират в бачове от вградения batcher → 5 draw calls независимо от състоянието (бачове за спрайтове, graphics, text и mask/stencil операции).
-- **CPU време на кадър (render):** Raw ~0.09–0.18 ms; Pixi ~0.2–0.35 ms. Числата са от софтуерен рендер и са ориентировъчни — гледай live статистиките на екрана на своята машина.
+- **CPU време на кадър (render):** Raw ~0.08–0.16 ms; Pixi ~0.3–0.6 ms. Числата са от софтуерен рендер и са ориентировъчни — гледай live статистиките на екрана на своята машина.
 
 ## WebGL1 vs WebGL2
 
@@ -113,17 +116,18 @@ Raw WebGL версията няма никакви зависимости — ц
 | Input / бутони | DOM или ръчен hit-test | `eventMode`, `pointertap`, `cursor` |
 | Game loop | собствен `requestAnimationFrame` | `app.ticker`, `deltaMS`, priorities |
 | Blending / state | ръчно `enable`/`blendFunc` | вградено |
-| Draw calls | 1 на quad (без батчинг) | автоматичен batching (5 за цялата сцена) |
+| Draw calls | ръчен batching в `QuadBatch` (атлас + един VBO) → 1 | автоматичен batching (5 за цялата сцена) |
 
 ## Изводи
 
-- **Raw WebGL1** дава пълен контрол и нула зависимости, но дори за 5×3 слот се искат ~400 реда шейдъри, текстури, scissor, blending, проекция и ръчно управление на състоянието — и пак няма текст, batching, маски или input.
-- **PixiJS v8** премахва цялата тази инфраструктура: кодът за самата игра е сходен по обем, но е концентриран върху логиката и визуалния резултат, а не върху GPU детайли; получаваш batching (5 вместо 27 draw calls), вграден текст, маски, ticker и event система на цената на ~165 kB gzip runtime.
+- **Raw WebGL1** дава пълен контрол и нула зависимости, но дори за 5×3 слот се искат ~660 реда шейдъри, атлас, батчер, текстури, blending, проекция и ръчно управление на състоянието — и пак няма текст, маски или input.
+- **PixiJS v8** премахва цялата тази инфраструктура: кодът за самата игра е сходен по обем, но е концентриран върху логиката и визуалния резултат, а не върху GPU детайли; получаваш batching без нито ред код за него (5 draw calls срещу 1 в оптимизирания raw, но там батчерът е ~320 реда), вграден текст, маски, ticker и event система на цената на ~165 kB gzip runtime.
 - За реални слот игри (много символи, анимации, UI, звук, много линии) Pixi е очевидният избор; raw WebGL има смисъл при много специфични изисквания за производителност/размер или учене на GPU основите.
 
 ## Идеи за упражнения
 
-- Добави batching в raw WebGL1 версията (един VBO с всички quad-ове на кадър) и сравни draw calls с Pixi.
+- Добави WebGL2 instancing (`drawArraysInstanced`) за символите и сравни с текущия атлас + `QuadBatch`.
+- Премахни `discard` клипването (напр. чрез stencil) и сравни цената на двата подхода.
 - Направи highlight-а анимиран (пулсиращ alpha) в двете версии и сравни колко код е нужен.
 - Добави втори печеливш ред и wild символ в `shared/engine.ts` — виж, че логиката се пише веднъж и работи и за двете версии.
 - Пусни `preference: 'webgpu'` в Pixi и виж дали средата ти го поддържа.

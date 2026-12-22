@@ -48,7 +48,9 @@ export class PixiRace {
 
   private readonly stats: StatsMeter;
   private video: HTMLVideoElement | null = null;
+  private videoSource: VideoSource | null = null;
   private bg!: Sprite;
+  private boltsDirty = false;
   private planeSprites: Sprite[] = [];
   private rainSprites: Sprite[] = [];
   private bolts = new Graphics();
@@ -83,7 +85,9 @@ export class PixiRace {
       playsinline: true,
       preload: true,
       autoLoad: true,
+      updateFPS: 30,
     });
+    this.videoSource = videoSource;
     this.bg = new Sprite(new Texture({ source: videoSource }));
     this.bg.width = CANVAS_W;
     this.bg.height = CANVAS_H;
@@ -138,6 +142,15 @@ export class PixiRace {
     this.banner.anchor.set(0.5);
     this.banner.position.set(CANVAS_W / 2, BANNER_Y);
 
+    this.flash.rect(0, 0, CANVAS_W, CANVAS_H).fill(BOLT_CORE_COLOR);
+    this.flash.visible = false;
+    this.pick
+      .moveTo(-14, -14)
+      .lineTo(0, 0)
+      .lineTo(14, -14)
+      .stroke({ width: 4, color: PICK_COLOR, cap: 'round', join: 'round' });
+    this.pick.visible = false;
+
     this.app.stage.addChild(
       this.bg,
       dim,
@@ -155,6 +168,15 @@ export class PixiRace {
 
   setBanner(text: string): void {
     this.banner.text = text;
+  }
+
+  setActive(active: boolean): void {
+    if (this.videoSource) this.videoSource.autoUpdate = active;
+    if (active) {
+      this.app.ticker.start();
+    } else {
+      this.app.ticker.stop();
+    }
   }
 
   sync(sim: RaceSim, activePick: number): void {
@@ -177,46 +199,40 @@ export class PixiRace {
       sprite.height = drop.len;
     }
 
-    this.bolts.clear();
-    for (const bolt of sim.bolts) {
-      const fade = 1 - bolt.elapsed / bolt.life;
-      for (let i = 1; i < bolt.points.length; i++) {
-        const a = bolt.points[i - 1];
-        const b = bolt.points[i];
-        this.bolts.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({
-          width: BOLT_WIDTH_GLOW,
-          color: BOLT_GLOW_COLOR,
-          alpha: BOLT_GLOW_ALPHA * fade,
-          cap: 'round',
-        });
-        this.bolts.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({
-          width: BOLT_WIDTH_CORE,
-          color: BOLT_CORE_COLOR,
-          alpha: fade,
-          cap: 'round',
-        });
+    const hasBolts = sim.bolts.length > 0;
+    if (hasBolts || this.boltsDirty) {
+      this.bolts.clear();
+      if (hasBolts) {
+        for (const bolt of sim.bolts) {
+          const fade = 1 - bolt.elapsed / bolt.life;
+          for (let i = 1; i < bolt.points.length; i++) {
+            const a = bolt.points[i - 1];
+            const b = bolt.points[i];
+            this.bolts.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({
+              width: BOLT_WIDTH_GLOW,
+              color: BOLT_GLOW_COLOR,
+              alpha: BOLT_GLOW_ALPHA * fade,
+              cap: 'round',
+            });
+            this.bolts.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({
+              width: BOLT_WIDTH_CORE,
+              color: BOLT_CORE_COLOR,
+              alpha: fade,
+              cap: 'round',
+            });
+          }
+        }
       }
+      this.boltsDirty = hasBolts;
     }
 
-    this.flash.clear();
-    if (sim.flash > 0) {
-      this.flash.rect(0, 0, CANVAS_W, CANVAS_H).fill({
-        color: BOLT_CORE_COLOR,
-        alpha: FLASH_ALPHA_MAX * sim.flash,
-      });
-    }
+    this.flash.visible = sim.flash > 0;
+    this.flash.alpha = FLASH_ALPHA_MAX * sim.flash;
 
-    this.pick.clear();
     const picked = sim.planes[activePick];
+    this.pick.visible = picked.visible;
     if (picked.visible) {
-      const tipY = picked.y - PLANE_SIZE * 0.5 - 10;
-      const leftX = picked.x - 14;
-      const rightX = picked.x + 14;
-      this.pick
-        .moveTo(leftX, tipY - 14)
-        .lineTo(picked.x, tipY)
-        .lineTo(rightX, tipY - 14)
-        .stroke({ width: 4, color: PICK_COLOR, cap: 'round', join: 'round' });
+      this.pick.position.set(picked.x, picked.y - PLANE_SIZE * 0.5 - 10);
     }
   }
 

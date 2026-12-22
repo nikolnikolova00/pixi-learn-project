@@ -22,43 +22,12 @@ import {
   reelPosition,
 } from '../shared/config';
 import type { SpinResult } from '../shared/engine';
-import { createProgram, createSolidTexture, createTexture, createUnitQuad, loadImage } from './glUtils';
-
-const VERTEX_SHADER = `
-attribute vec2 a_pos;
-attribute vec2 a_uv;
-
-uniform vec2 u_resolution;
-uniform vec4 u_rect;
-
-varying vec2 v_uv;
-
-void main() {
-  vec2 p = u_rect.xy + a_pos * u_rect.zw;
-  vec2 clip = (p / u_resolution) * 2.0 - 1.0;
-  gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
-  v_uv = a_uv;
-}
-`;
-
-const FRAGMENT_SHADER = `
-precision mediump float;
-
-uniform sampler2D u_tex;
-uniform vec4 u_color;
-uniform float u_use_tex;
-
-varying vec2 v_uv;
-
-void main() {
-  vec4 tex = texture2D(u_tex, v_uv);
-  vec4 c = mix(vec4(1.0), tex, u_use_tex);
-  gl_FragColor = vec4(c.rgb * u_color.rgb, c.a * u_color.a);
-}
-`;
+import { loadImage } from './glUtils';
+import { createWhiteCanvas, QuadBatch, TextureAtlas } from './QuadBatch';
+import type { ClipRect, UvRect } from './QuadBatch';
 
 interface GLSymbol {
-  texture: WebGLTexture;
+  uv: UvRect;
   w: number;
   h: number;
 }
@@ -71,16 +40,6 @@ interface ReelState {
   duration: number;
 }
 
-interface Locations {
-  aPos: number;
-  aUv: number;
-  uResolution: WebGLUniformLocation;
-  uRect: WebGLUniformLocation;
-  uTex: WebGLUniformLocation;
-  uColor: WebGLUniformLocation;
-  uUseTex: WebGLUniformLocation;
-}
-
 function rgb(color: number): [number, number, number] {
   return [((color >> 16) & 255) / 255, ((color >> 8) & 255) / 255, (color & 255) / 255];
 }
@@ -90,10 +49,7 @@ export class WebGLSlot {
   readonly gl: WebGLRenderingContext;
   drawCalls = 0;
 
-  private program!: WebGLProgram;
-  private quad!: WebGLBuffer;
-  private whiteTex!: WebGLTexture;
-  private loc!: Locations;
+  private batch!: QuadBatch;
   private symbols: Record<string, GLSymbol> = {};
   private reels: ReelState[] = [];
   private highlightCells: SpinResult['winningCells'] = [];
@@ -114,28 +70,30 @@ export class WebGLSlot {
   async init(initialGrid: string[][]): Promise<void> {
     const gl = this.gl;
 
-    this.program = createProgram(gl, VERTEX_SHADER, FRAGMENT_SHADER);
-    this.quad = createUnitQuad(gl);
-    this.whiteTex = createSolidTexture(gl);
-
-    this.loc = {
-      aPos: gl.getAttribLocation(this.program, 'a_pos'),
-      aUv: gl.getAttribLocation(this.program, 'a_uv'),
-      uResolution: gl.getUniformLocation(this.program, 'u_resolution')!,
-      uRect: gl.getUniformLocation(this.program, 'u_rect')!,
-      uTex: gl.getUniformLocation(this.program, 'u_tex')!,
-      uColor: gl.getUniformLocation(this.program, 'u_color')!,
-      uUseTex: gl.getUniformLocation(this.program, 'u_use_tex')!,
-    };
+    this.batch = new QuadBatch(gl, CANVAS_W, CANVAS_H);
 
     const loaded = await Promise.all(
       SYMBOLS.map(async (def) => ({ def, image: await loadImage(def.asset) })),
     );
 
+    const white = createWhiteCanvas();
+    const atlas = new TextureAtlas(
+      [
+        ...loaded.map(({ def, image }) => ({
+          key: def.key,
+          source: image,
+          width: image.naturalWidth,
+          height: image.naturalHeight,
+        })),
+        { key: 'white', source: white, width: white.width, height: white.height },
+      ],
+      512,
+    );
+    this.batch.setAtlas(atlas);
+
     for (const { def, image } of loaded) {
-      const texture = createTexture(gl, image);
       const fit = fitSymbol(image.naturalWidth, image.naturalHeight);
-      this.symbols[def.key] = { texture, w: fit.w, h: fit.h };
+      this.symbols[def.key] = { uv: atlas.uv(def.key), w: fit.w, h: fit.h };
     }
 
     gl.enable(gl.BLEND);
@@ -212,44 +170,38 @@ export class WebGLSlot {
 
   render(): void {
     const gl = this.gl;
-    const dpr = this.canvas.width / CANVAS_W;
     this.drawCalls = 0;
 
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.disable(gl.SCISSOR_TEST);
 
     const [bgR, bgG, bgB] = rgb(PANEL_BG);
     gl.clearColor(bgR, bgG, bgB, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    gl.useProgram(this.program);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
-    gl.enableVertexAttribArray(this.loc.aPos);
-    gl.vertexAttribPointer(this.loc.aPos, 2, gl.FLOAT, false, 16, 0);
-    gl.enableVertexAttribArray(this.loc.aUv);
-    gl.vertexAttribPointer(this.loc.aUv, 2, gl.FLOAT, false, 16, 8);
-    gl.uniform2f(this.loc.uResolution, CANVAS_W, CANVAS_H);
-    gl.uniform1i(this.loc.uTex, 0);
+    const batch = this.batch;
+    batch.begin();
 
-    this.drawRect(REEL_X - 6, REEL_Y - 6, REEL_W + 12, REEL_H + 12, REEL_BG, 1);
+    batch.quad(
+      REEL_X - 6 + (REEL_W + 12) / 2,
+      REEL_Y - 6 + (REEL_H + 12) / 2,
+      REEL_W + 12,
+      REEL_H + 12,
+      0,
+      null,
+      REEL_BG,
+      1,
+    );
 
     for (let c = 1; c < REELS; c++) {
-      this.drawRect(REEL_X + c * CELL_W - 1, REEL_Y, 2, REEL_H, GRID_LINE, 1);
+      batch.quad(REEL_X + c * CELL_W, REEL_Y + REEL_H / 2, 2, REEL_H, 0, null, GRID_LINE, 1);
     }
     for (let r = 1; r < ROWS; r++) {
-      this.drawRect(REEL_X, REEL_Y + r * CELL_H - 1, REEL_W, 2, GRID_LINE, 1);
+      batch.quad(REEL_X + REEL_W / 2, REEL_Y + r * CELL_H, REEL_W, 2, 0, null, GRID_LINE, 1);
     }
 
     for (let c = 0; c < REELS; c++) {
       const x = REEL_X + c * CELL_W;
-      gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(
-        Math.round(x * dpr),
-        Math.round(this.canvas.height - (REEL_Y + REEL_H) * dpr),
-        Math.round(CELL_W * dpr),
-        Math.round(REEL_H * dpr),
-      );
-
+      const clip: ClipRect = [x, REEL_Y, x + CELL_W, REEL_Y + REEL_H];
       const reel = this.reels[c];
       const start = Math.max(0, Math.floor(reel.pos) - 1);
       const end = Math.min(reel.strip.length - 1, Math.floor(reel.pos) + 4);
@@ -259,10 +211,8 @@ export class WebGLSlot {
         if (cellY + CELL_H <= REEL_Y || cellY >= REEL_Y + REEL_H) continue;
 
         const sym = this.symbols[reel.strip[k]];
-        this.drawSymbol(sym, x + (CELL_W - sym.w) / 2, cellY + (CELL_H - sym.h) / 2);
+        batch.quad(x + CELL_W / 2, cellY + CELL_H / 2, sym.w, sym.h, 0, sym.uv, 0xffffff, 1, clip);
       }
-
-      gl.disable(gl.SCISSOR_TEST);
     }
 
     if (this.highlightCells.length > 0) {
@@ -278,36 +228,13 @@ export class WebGLSlot {
       const y = REEL_Y + PAYLINE_ROW * CELL_H;
       const thickness = 4;
 
-      this.drawRect(x, y, w, CELL_H, HIGHLIGHT_COLOR, 0.22);
-      this.drawRect(x, y, w, thickness, HIGHLIGHT_COLOR, 0.95);
-      this.drawRect(x, y + CELL_H - thickness, w, thickness, HIGHLIGHT_COLOR, 0.95);
-      this.drawRect(x, y, thickness, CELL_H, HIGHLIGHT_COLOR, 0.95);
-      this.drawRect(x + w - thickness, y, thickness, CELL_H, HIGHLIGHT_COLOR, 0.95);
+      batch.quad(x + w / 2, y + CELL_H / 2, w, CELL_H, 0, null, HIGHLIGHT_COLOR, 0.22);
+      batch.quad(x + w / 2, y + thickness / 2, w, thickness, 0, null, HIGHLIGHT_COLOR, 0.95);
+      batch.quad(x + w / 2, y + CELL_H - thickness / 2, w, thickness, 0, null, HIGHLIGHT_COLOR, 0.95);
+      batch.quad(x + thickness / 2, y + CELL_H / 2, thickness, CELL_H, 0, null, HIGHLIGHT_COLOR, 0.95);
+      batch.quad(x + w - thickness / 2, y + CELL_H / 2, thickness, CELL_H, 0, null, HIGHLIGHT_COLOR, 0.95);
     }
-  }
 
-  private drawRect(x: number, y: number, w: number, h: number, color: number, alpha: number): void {
-    const gl = this.gl;
-    const [r, g, b] = rgb(color);
-
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.whiteTex);
-    gl.uniform4f(this.loc.uRect, x, y, w, h);
-    gl.uniform4f(this.loc.uColor, r, g, b, alpha);
-    gl.uniform1f(this.loc.uUseTex, 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    this.drawCalls++;
-  }
-
-  private drawSymbol(sym: GLSymbol, x: number, y: number): void {
-    const gl = this.gl;
-
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, sym.texture);
-    gl.uniform4f(this.loc.uRect, x, y, sym.w, sym.h);
-    gl.uniform4f(this.loc.uColor, 1, 1, 1, 1);
-    gl.uniform1f(this.loc.uUseTex, 1);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    this.drawCalls++;
+    this.drawCalls += batch.flush();
   }
 }

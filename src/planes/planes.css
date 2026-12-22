@@ -1,5 +1,9 @@
 @import '../compare/compare.css';
 
+.stage {
+  max-width: 1040px;
+}
+
 .canvas-wrap {
   aspect-ratio: 960 / 540;
 }
